@@ -1,6 +1,6 @@
 # Torrential
 
-A BitTorrent client written from scratch in Java 21, as a learning project.
+A BitTorrent client written from scratch in Java 25, as a learning project.
 The goal is to understand every layer of the protocol, so the engine is built
 from the specs and uses no third-party BitTorrent libraries. It has a
 command-line front end and a JavaFX desktop app.
@@ -40,7 +40,7 @@ The engine depends only on the standard library. The desktop app adds OpenJFX. T
 
 ## Build and run
 
-You need JDK 21 or newer and Maven. The scripts are written for Windows PowerShell; on other systems,
+You need JDK 25 or newer and Maven. The scripts are written for Windows PowerShell; on other systems,
 use the Maven commands (Windows is the only system this has been run on).
 
 ### Desktop app

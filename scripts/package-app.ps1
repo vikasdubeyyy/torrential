@@ -4,7 +4,7 @@
 # Run from the repository root:  powershell -ExecutionPolicy Bypass -File scripts\package-app.ps1
 # Output goes to the dist folder of the main checkout, even when this is run from a git worktree, so builds are not
 # left inside a worktree that may be deleted. Pass -OutDir to put them somewhere else.
-# Needs JDK 21 or newer with jpackage (JAVA_HOME or PATH) and the Maven cache already filled (builds offline).
+# Needs JDK 25 or newer with jpackage (JAVA_HOME or PATH) and the Maven cache already filled (builds offline).
 #
 # If the WiX Toolset 3 is available, it also builds Torrential-<version>.exe, a setup program that installs
 # to the user's Programs folder, adds a Start menu entry and a desktop shortcut, and can be uninstalled from
