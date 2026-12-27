@@ -1,0 +1,109 @@
+/* Metal and LED: brushed grey chrome, bevelled buttons, green LED text on black, like the classic Winamp skin. */
+.root {
+    -fx-base: #3b3f4e;
+    -fx-background: #2a2d3a;
+    -fx-control-inner-background: #000000;
+    -fx-control-inner-background-alt: #06130a;
+    -fx-accent: #00c853;
+    -fx-focus-color: #00e676;
+    -fx-faint-focus-color: transparent;
+    -fx-mid-text-color: #8f96b0;
+    -fx-font-family: "Consolas", "Lucida Console", monospace;
+    -fx-font-size: 12px;
+
+    -led: #00ff5a;
+    -led-dim: #00a63a;
+    -chrome-light: #6a6f86;
+    -chrome-dark: #3a3e4e;
+    -edge-light: #8a8fa6;
+    -edge-dark: #14161e;
+}
+
+.label { -fx-text-fill: #c8cde0; }
+
+.tool-bar, .split-pane, .tab-pane > .tab-header-area {
+    -fx-background-color: linear-gradient(to bottom, #4a4e60, #2a2d3a);
+}
+.tool-bar { -fx-border-color: transparent transparent #14161e transparent; }
+
+.button, .menu-button, .combo-box-base, .toggle-button {
+    -fx-background-color: linear-gradient(to bottom, -chrome-light, -chrome-dark);
+    -fx-background-radius: 0;
+    -fx-background-insets: 0;
+    -fx-border-color: -edge-light -edge-dark -edge-dark -edge-light;
+    -fx-border-radius: 0;
+    -fx-text-fill: #d7dcf0;
+}
+.button:hover, .menu-button:hover { -fx-background-color: linear-gradient(to bottom, #7f859f, #484d60); }
+.button:pressed, .menu-button:showing {
+    -fx-background-color: linear-gradient(to bottom, -chrome-dark, #2c2f3c);
+    -fx-border-color: -edge-dark -edge-light -edge-light -edge-dark;
+}
+.button:disabled { -fx-opacity: 0.45; }
+.button:default { -fx-border-color: #00e676 #0a5a2a #0a5a2a #00e676; }
+
+.text-field, .text-area, .text-area .content {
+    -fx-background-color: #000000;
+    -fx-background-radius: 0;
+    -fx-border-color: -edge-dark -edge-light -edge-light -edge-dark;
+    -fx-border-radius: 0;
+    -fx-text-fill: -led;
+    -fx-prompt-text-fill: -led-dim;
+    -fx-highlight-fill: #0a5a2a;
+    -fx-highlight-text-fill: #b9ffd0;
+}
+
+.table-view, .list-view, .tree-table-view {
+    -fx-background-color: #000000;
+    -fx-background-insets: 0;
+    -fx-border-color: -edge-dark -edge-light -edge-light -edge-dark;
+}
+.table-view .placeholder .label { -fx-text-fill: -led-dim; }
+.table-row-cell, .list-cell, .tree-table-row-cell { -fx-background-color: #000000; -fx-table-cell-border-color: transparent; }
+.table-row-cell:odd, .list-cell:odd, .tree-table-row-cell:odd { -fx-background-color: #06130a; }
+.table-cell, .list-cell, .tree-table-cell, .tree-cell { -fx-text-fill: -led; }
+.table-row-cell:filled:selected, .list-cell:filled:selected, .tree-table-row-cell:filled:selected {
+    -fx-background-color: #0a5a2a;
+}
+.table-row-cell:filled:selected .table-cell, .list-cell:filled:selected,
+.tree-table-row-cell:filled:selected .tree-table-cell { -fx-text-fill: #d6ffe2; }
+
+.column-header, .table-view .filler {
+    -fx-background-color: linear-gradient(to bottom, #585d72, #3a3e4e);
+    -fx-border-color: -edge-light -edge-dark -edge-dark -edge-light;
+}
+.column-header .label { -fx-text-fill: #d7dcf0; }
+
+.progress-bar > .track { -fx-background-color: #06140a; -fx-background-radius: 0; -fx-border-color: -edge-dark -edge-light -edge-light -edge-dark; -fx-border-radius: 0; }
+.progress-bar > .bar { -fx-background-color: linear-gradient(to bottom, #7dff9a, #00a63a); -fx-background-radius: 0; -fx-background-insets: 1; }
+.progress-bar .percentage, .table-cell .label { -fx-text-fill: #d6ffe2; }
+
+.tab {
+    -fx-background-color: linear-gradient(to bottom, #585d72, #3a3e4e);
+    -fx-background-radius: 0;
+    -fx-border-color: -edge-light -edge-dark transparent -edge-light;
+}
+.tab:selected { -fx-background-color: linear-gradient(to bottom, #7a8099, #4a4f63); }
+.tab .tab-label { -fx-text-fill: #d7dcf0; }
+.tab-pane > .tab-content-area { -fx-background-color: #2a2d3a; }
+
+.split-pane > .split-pane-divider { -fx-background-color: #14161e; -fx-padding: 0 1 0 1; }
+.scroll-bar { -fx-background-color: #14161e; }
+.scroll-bar .thumb { -fx-background-color: linear-gradient(to right, #6a6f86, #3a3e4e); -fx-background-radius: 0; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: #3a3e4e; -fx-background-radius: 0; }
+
+.context-menu, .menu-item { -fx-background-color: #2a2d3a; }
+.menu-item:focused { -fx-background-color: #0a5a2a; }
+.menu-item .label { -fx-text-fill: #d7dcf0; }
+
+.dialog-pane { -fx-background-color: #2a2d3a; }
+.dialog-pane > .content.label { -fx-text-fill: #c8cde0; }
+.check-box .box { -fx-background-color: #000000; -fx-border-color: -edge-dark -edge-light -edge-light -edge-dark; -fx-background-radius: 0; -fx-border-radius: 0; }
+.check-box:selected .mark { -fx-background-color: -led; }
+.check-box .label { -fx-text-fill: #c8cde0; }
+
+.tab-pane > .tab-header-area > .tab-header-background { -fx-background-color: #2a2d3a; }
+
+.button:default { -fx-background-color: linear-gradient(to bottom, #3ddc7a, #0a7a35); -fx-text-fill: #04140a; -fx-font-weight: bold; }
+.button:default:hover { -fx-background-color: linear-gradient(to bottom, #6af09a, #12994a); }
+.button:default:pressed { -fx-background-color: linear-gradient(to bottom, #0a7a35, #086028); }

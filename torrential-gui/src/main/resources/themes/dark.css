@@ -1,0 +1,38 @@
+/* Slate: a calm modern dark theme, soft greys with a violet accent. */
+.root {
+    -fx-base: #2d3139;
+    -fx-background: #23262c;
+    -fx-control-inner-background: #262a31;
+    -fx-control-inner-background-alt: #2b3037;
+    -fx-accent: #8f86ff;
+    -fx-focus-color: #8f86ff;
+    -fx-faint-focus-color: transparent;
+    -fx-mid-text-color: #9aa3b2;
+}
+
+.label { -fx-text-fill: #e4e7ec; }
+.tool-bar { -fx-background-color: #1a1d22; -fx-border-color: transparent transparent #2a2e36 transparent; }
+.table-view, .list-view, .tree-table-view { -fx-background-color: #262a31; -fx-border-color: #2a2e36; }
+.table-row-cell, .list-cell, .tree-table-row-cell { -fx-background-color: #262a31; -fx-table-cell-border-color: transparent; }
+.table-row-cell:odd, .list-cell:odd, .tree-table-row-cell:odd { -fx-background-color: #2a2f36; }
+.table-cell, .list-cell, .tree-table-cell, .tree-cell { -fx-text-fill: #e4e7ec; }
+.table-row-cell:filled:selected, .list-cell:filled:selected, .tree-table-row-cell:filled:selected { -fx-background-color: #4a4590; }
+.table-row-cell:filled:selected .table-cell, .list-cell:filled:selected,
+.tree-table-row-cell:filled:selected .tree-table-cell { -fx-text-fill: white; }
+.column-header, .table-view .filler { -fx-background-color: #2d3139; -fx-border-color: #2a2e36; }
+.column-header .label { -fx-text-fill: #aab1bf; }
+.progress-bar > .track { -fx-background-color: #1a1d22; }
+.progress-bar .percentage, .table-cell .label { -fx-text-fill: white; }
+.tab-pane > .tab-content-area { -fx-background-color: #23262c; }
+.tab { -fx-background-color: #2d3139; }
+.tab:selected { -fx-background-color: #3a3f49; }
+.tab .tab-label { -fx-text-fill: #e4e7ec; }
+.split-pane > .split-pane-divider { -fx-background-color: #1a1d22; }
+.dialog-pane { -fx-background-color: #23262c; }
+
+.tab-pane > .tab-header-area > .tab-header-background { -fx-background-color: #23262c; }
+
+/* The default button (OK) is otherwise a pale blue with faint text on a dark window. */
+.button:default { -fx-background-color: #8f86ff; -fx-text-fill: #14161a; -fx-font-weight: bold; }
+.button:default:hover { -fx-background-color: #a79fff; }
+.button:default:pressed { -fx-background-color: #6f66e0; }
