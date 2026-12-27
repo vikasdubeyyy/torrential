@@ -19,13 +19,22 @@ import java.util.Locale;
  * @param displayName the suggested name, from {@code dn}, or {@code null}
  * @param trackers tracker URLs from {@code tr}, in the order given
  * @param peers peers from {@code x.pe}, which are address:port literals
+ * @param exactSources addresses of the {@code .torrent} file itself, from {@code xs}. Only HTTP and HTTPS ones are kept.
+ * @param webSeeds HTTP servers that hold the files, from {@code ws} (BEP 19)
  */
 public record MagnetLink(Sha1Hash infoHash, String displayName, List<String> trackers,
-        List<InetSocketAddress> peers) {
+        List<InetSocketAddress> peers, List<String> exactSources, List<String> webSeeds) {
 
     public MagnetLink {
         trackers = List.copyOf(trackers);
         peers = List.copyOf(peers);
+        exactSources = List.copyOf(exactSources);
+        webSeeds = List.copyOf(webSeeds);
+    }
+
+    /** A link with no exact sources and no web seeds. */
+    public MagnetLink(Sha1Hash infoHash, String displayName, List<String> trackers, List<InetSocketAddress> peers) {
+        this(infoHash, displayName, trackers, peers, List.of(), List.of());
     }
 
     /**
@@ -41,6 +50,8 @@ public record MagnetLink(Sha1Hash infoHash, String displayName, List<String> tra
         String displayName = null;
         List<String> trackers = new ArrayList<>();
         List<InetSocketAddress> peers = new ArrayList<>();
+        List<String> exactSources = new ArrayList<>();
+        List<String> webSeeds = new ArrayList<>();
 
         for (String pair : text.substring("magnet:?".length()).split("&")) {
             int eq = pair.indexOf('=');
@@ -58,13 +69,29 @@ public record MagnetLink(Sha1Hash infoHash, String displayName, List<String> tra
                 case "dn" -> displayName = value;
                 case "tr" -> trackers.add(value);
                 case "x.pe" -> parsePeer(value).ifPresent(peers::add);
+                case "xs" -> {
+                    if (isWebAddress(value)) {
+                        exactSources.add(value);
+                    }
+                }
+                case "ws" -> {
+                    if (isWebAddress(value)) {
+                        webSeeds.add(value);
+                    }
+                }
                 default -> { }
             }
         }
         if (infoHash == null) {
             throw new IllegalArgumentException("magnet link has no xt=urn:btih: info-hash");
         }
-        return new MagnetLink(infoHash, displayName, trackers, peers);
+        return new MagnetLink(infoHash, displayName, trackers, peers, exactSources, webSeeds);
+    }
+
+    /** Only http and https addresses are ever fetched. A link must not make the app read a local file or other scheme. */
+    private static boolean isWebAddress(String value) {
+        String lower = value.toLowerCase(Locale.ROOT);
+        return lower.startsWith("http://") || lower.startsWith("https://");
     }
 
     private static Sha1Hash parseInfoHash(String text) {

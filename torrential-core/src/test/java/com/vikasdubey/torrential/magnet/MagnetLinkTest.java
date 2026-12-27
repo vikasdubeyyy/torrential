@@ -84,4 +84,24 @@ class MagnetLinkTest {
         assertArrayEquals("f".getBytes(StandardCharsets.US_ASCII), MagnetLink.base32("MY"));
         assertArrayEquals("fo".getBytes(StandardCharsets.US_ASCII), MagnetLink.base32("MZXQ"));
     }
+
+    @Test
+    void readsTheExactSourceAndWebSeedAddresses() {
+        MagnetLink link = MagnetLink.parse("magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"
+                + "&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F&xs=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2Fbig-buck-bunny.torrent");
+
+        assertEquals(java.util.List.of("https://webtorrent.io/torrents/"), link.webSeeds());
+        assertEquals(java.util.List.of("https://webtorrent.io/torrents/big-buck-bunny.torrent"), link.exactSources());
+    }
+
+    @Test
+    void onlyWebAddressesAreKeptAsExactSourcesAndWebSeeds() {
+        MagnetLink link = MagnetLink.parse("magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"
+                + "&xs=file%3A%2F%2F%2FC%3A%2Fsecret.torrent&xs=ftp%3A%2F%2Fexample.com%2Fa.torrent&ws=javascript%3Aalert(1)"
+                + "&xs=HTTP%3A%2F%2Fexample.com%2Fok.torrent");
+
+        assertEquals(java.util.List.of("HTTP://example.com/ok.torrent"), link.exactSources());
+        assertEquals(java.util.List.of(), link.webSeeds());
+    }
 }
+

@@ -9,7 +9,9 @@ command-line front end and a JavaFX desktop app.
 
 - Single-file and multi-file torrents, with parallel peers, rarest-first piece selection and resume.
 - Seeding, with tit-for-tat choking.
-- Magnet links, including fetching the metadata from peers.
+- Magnet links: the metadata is looked for in every source at once (the link's `.torrent` address and direct
+  peers, its trackers and the DHT). The desktop app repeats the search for up to five minutes; the command line
+  makes one pass.
 - HTTP, HTTPS and UDP trackers, the DHT, peer exchange and web seeds.
 - Download and upload speed limits.
 - A desktop app with a download queue, per-torrent limits, filters, skins, and optional registration on

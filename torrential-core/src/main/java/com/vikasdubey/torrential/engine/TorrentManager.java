@@ -56,8 +56,11 @@ public final class TorrentManager implements Closeable {
     private static final Duration TICK = Duration.ofSeconds(1);
     /** The speed shown is the average of this many ticks, so it does not jump around. */
     private static final int RATE_WINDOW = 5;
-    private static final Duration METADATA_TIMEOUT = Duration.ofSeconds(60);
-    private static final Duration DHT_WAIT_FOR_MAGNET = Duration.ofSeconds(30);
+    /** How long one peer may take to hand over a magnet link's metadata once connected. */
+    private static final Duration METADATA_PEER_TIMEOUT = Duration.ofSeconds(30);
+    /** How long a magnet link is searched for before the torrent is marked as failed. Trackers and the DHT are re-asked meanwhile. */
+    private static final Duration METADATA_SEARCH_TIME = Duration.ofMinutes(5);
+    private static final Duration METADATA_ASK_AGAIN = Duration.ofSeconds(30);
     private static final Duration DHT_WAIT_FOR_TORRENT = Duration.ofSeconds(5);
     private static final Duration STOP_WAIT = Duration.ofSeconds(15);
 
@@ -516,8 +519,10 @@ public final class TorrentManager implements Closeable {
         /** Fetches a magnet link's metadata and saves it. Returns false if the run ended instead. */
         private boolean resolveMetadata() throws IOException {
             MagnetLink link = MagnetLink.parse(entry.magnet);
-            Torrent torrent = MagnetResolver.resolve(link, ourId, listener.port(), METADATA_TIMEOUT,
-                    dhtOrNull(DHT_WAIT_FOR_MAGNET));
+            // The DHT is handed over as it is, possibly still starting: trackers and web sources are asked straight away
+            // instead of waiting for it, and its lookup begins as soon as it is ready.
+            Torrent torrent = MagnetResolver.resolve(link, ourId, listener.port(),
+                    new MagnetResolver.Search(METADATA_PEER_TIMEOUT, METADATA_SEARCH_TIME, METADATA_ASK_AGAIN), dht);
             if (cancelled || !entry.adopt(this, torrent)) {
                 return false;
             }
