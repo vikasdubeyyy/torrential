@@ -179,6 +179,11 @@ public final class TorrentSeeder implements Closeable {
         return layout.pieceCount();
     }
 
+    /** The pieces we have and can serve: a copy. */
+    public synchronized BitSet verifiedPieces() {
+        return (BitSet) have.clone();
+    }
+
     /** The bitfield to send to a new peer: one bit per piece, high bit first. */
     synchronized byte[] bitfield() {
         byte[] bits = new byte[(layout.pieceCount() + 7) / 8];

@@ -78,6 +78,9 @@ public final class TorrentSession implements Closeable {
     private volatile Duration announceInterval = DEFAULT_ANNOUNCE_INTERVAL;
     private volatile boolean announcedStarted;
     private final Map<String, TrackerState> trackerStates = new ConcurrentHashMap<>();
+    /** Whether any tracker has answered yet. Until one has, we are still announcing that we started. */
+    private volatile boolean trackerAnswered;
+    private volatile Duration peerRetry = TorrentDownloader.FIRST_PEER_RETRY;
     private final java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile RateLimiter downloadLimit = new RateLimiter(0);
     private volatile RateLimiter uploadLimit = new RateLimiter(0);
@@ -135,6 +138,11 @@ public final class TorrentSession implements Closeable {
     /** Accepts peers through a listener shared with other torrents instead of opening a port. Call before {@link #run}. */
     void useListener(PeerListener listener) {
         this.sharedListener = listener;
+    }
+
+    /** How soon a download that is short of peers first asks for more. Only tests shorten it. */
+    void peerRetry(Duration first) {
+        this.peerRetry = first;
     }
 
     /** How often upload slots are re-decided. Only tests shorten it from the default ten seconds. */
@@ -217,6 +225,7 @@ public final class TorrentSession implements Closeable {
                         new TorrentDownloader(torrent, outputDirectory, ourId, withSeeding(localSeeder), ledger, downloadLimit);
                 downloader = running;
                 running.excludePeers(ownAddress::isOurs);
+                running.rediscoverPeers(() -> morePeers(bytesLeft(localSeeder.verifiedPieces())), peerRetry);
                 localSeeder.shareKnownPeersFrom(running::knownPeers);
                 running.download(peers, maxConnections, verified);
                 observer.downloaded();
@@ -299,6 +308,7 @@ public final class TorrentSession implements Closeable {
                 0, 0, left, event, NUM_WANT);
         AnnounceResponse response = TrackerUrls.announce(trackerUrls(), request,
                 state -> trackerStates.put(state.url(), state));
+        trackerAnswered = true;
         if (response.intervalSeconds() > 0) {
             announceInterval = Duration.ofSeconds(response.intervalSeconds());
         }
@@ -330,6 +340,20 @@ public final class TorrentSession implements Closeable {
             throw trackerFailure != null ? trackerFailure : new IOException("no peers from the trackers or the DHT");
         }
         LOG.info("found " + peers.size() + " peers");
+        return List.copyOf(peers);
+    }
+
+    /** Asks the trackers and the DHT again, for a download that is short of peers. */
+    private List<InetSocketAddress> morePeers(long left) {
+        Set<InetSocketAddress> peers = new LinkedHashSet<>();
+        try {
+            peers.addAll(announce(trackerAnswered ? AnnounceEvent.NONE : AnnounceEvent.STARTED, left).peers());
+        } catch (IOException noTracker) {
+            LOG.fine("tracker announce failed: " + noTracker.getMessage());
+        }
+        if (dht != null && !Thread.currentThread().isInterrupted()) {
+            peers.addAll(dht.findPeers(torrent.infoHash()));
+        }
         return List.copyOf(peers);
     }
 
