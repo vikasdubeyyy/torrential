@@ -30,13 +30,22 @@ final class FakeTracker implements AutoCloseable {
     private final HttpServer server;
     private final ConcurrentLinkedQueue<String> events = new ConcurrentLinkedQueue<>();
     private volatile List<InetSocketAddress> peers = List.of();
+    private volatile long stoppedDelayMillis;
 
     FakeTracker() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/announce", exchange -> {
             String query = exchange.getRequestURI().getRawQuery();
             Matcher event = EVENT.matcher("?" + query);
-            events.add(event.find() ? event.group(1) : "none");
+            String seen = event.find() ? event.group(1) : "none";
+            events.add(seen);
+            if (seen.equals("stopped") && stoppedDelayMillis > 0) {
+                try {
+                    Thread.sleep(stoppedDelayMillis);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
 
             byte[] reply = Bencode.encode(new BDict(Map.of(
                     "interval", new BInteger(60),
@@ -56,6 +65,11 @@ final class FakeTracker implements AutoCloseable {
 
     void setPeers(List<InetSocketAddress> peers) {
         this.peers = List.copyOf(peers);
+    }
+
+    /** Makes the tracker slow to answer a goodbye. */
+    void delayStopped(long millis) {
+        this.stoppedDelayMillis = millis;
     }
 
     /** Every event seen, in order: started, completed, stopped, or none for periodic announces. */
