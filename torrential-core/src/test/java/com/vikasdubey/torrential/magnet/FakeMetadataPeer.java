@@ -121,6 +121,10 @@ final class FakeMetadataPeer implements AutoCloseable {
 
     /** A BEP 10 extension message: length, ID 20, the extension ID, then the body. */
     private static byte[] extended(int extendedId, byte[] body) {
+        // The ID comes from the other side of the socket, and the wire format has one byte for it.
+        if (extendedId < 0 || extendedId > 0xFF) {
+            throw new IllegalArgumentException("extension ID does not fit in a byte: " + extendedId);
+        }
         return ByteBuffer.allocate(4 + 1 + 1 + body.length)
                 .putInt(2 + body.length)
                 .put((byte) 20)
