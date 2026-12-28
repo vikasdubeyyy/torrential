@@ -4,6 +4,8 @@ import com.vikasdubey.torrential.metainfo.FileLayout;
 import com.vikasdubey.torrential.metainfo.Sha1Hash;
 import com.vikasdubey.torrential.peer.PeerConnection;
 import com.vikasdubey.torrential.peer.PeerId;
+import com.vikasdubey.torrential.peer.PeerInfo;
+import com.vikasdubey.torrential.peer.TransferMeter;
 import com.vikasdubey.torrential.peer.PeerMessage;
 import com.vikasdubey.torrential.peer.RateLimiter;
 import java.io.IOException;
@@ -30,6 +32,9 @@ final class PeerSession {
     private final BitSet pieces = new BitSet();
     private boolean choked = true;
     private boolean knowsPieces;
+    private final TransferMeter received = new TransferMeter();
+    /** How many pieces the peer has, published for other threads to read. */
+    private volatile int pieceCount;
 
     /**
      * @param onPeers receives the addresses a peer shares through peer exchange. Callers decide
@@ -43,6 +48,12 @@ final class PeerSession {
         this.picker = picker;
         this.onPeers = onPeers;
         this.downloadLimit = downloadLimit;
+    }
+
+    /** A snapshot for display. Safe to call from any thread. */
+    PeerInfo info(InetSocketAddress address, long uploadRate) {
+        return new PeerInfo(address.getHostString() + ":" + address.getPort(), PeerInfo.clientOf(remotePeerId()),
+                (double) pieceCount / layout.pieceCount(), received.bytesPerSecond(), uploadRate);
     }
 
     /** Withdraws this peer's pieces from availability. Call once, when the session ends. */
@@ -143,6 +154,7 @@ final class PeerSession {
             if (message instanceof PeerMessage.Piece piece && piece.pieceIndex() == pieceIndex) {
                 downloadLimit.acquire(piece.block().length);
                 buffer.add(piece.begin(), piece.block());
+                received.add(piece.block().length);
             } else if (message instanceof PeerMessage.Choke) {
                 throw new DownloadException("peer choked us before piece " + pieceIndex + " finished");
             } else {
@@ -171,6 +183,11 @@ final class PeerSession {
 
     /** Keep-alives, unknown IDs, and the peer's own requests do not change this state. */
     private void apply(PeerMessage message) throws DownloadException {
+        update(message);
+        pieceCount = pieces.cardinality();
+    }
+
+    private void update(PeerMessage message) throws DownloadException {
         switch (message) {
             case PeerMessage.Choke c -> choked = true;
             case PeerMessage.Unchoke u -> choked = false;

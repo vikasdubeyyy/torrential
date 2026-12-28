@@ -291,6 +291,15 @@ public final class TorrentManager implements Closeable {
         return all.stream().map(Entry::status).toList();
     }
 
+    /** One torrent's peers and trackers, or empty if there is no torrent with that id. */
+    public Optional<TorrentDetails> details(String id) {
+        Entry entry;
+        synchronized (lock) {
+            entry = entries.get(id);
+        }
+        return Optional.ofNullable(entry).map(Entry::details);
+    }
+
     /** A snapshot of one torrent, or empty if there is no torrent with that id. */
     public Optional<TorrentStatus> status(String id) {
         synchronized (lock) {
@@ -599,6 +608,12 @@ public final class TorrentManager implements Closeable {
             return current == null ? 0 : current.peerCount();
         }
 
+        TorrentDetails details() {
+            TorrentSession current = session;
+            return current == null ? new TorrentDetails(List.of(), List.of())
+                    : new TorrentDetails(current.peers(), current.trackers());
+        }
+
         int seeds() {
             TorrentSession current = session;
             return current == null ? 0 : current.seedCount();
@@ -836,6 +851,11 @@ public final class TorrentManager implements Closeable {
             uploadRate.add(up - lastUploaded, nanos);
             lastDownloaded = down;
             lastUploaded = up;
+        }
+
+        synchronized TorrentDetails details() {
+            Run current = run;
+            return state.isRunning() && current != null ? current.details() : new TorrentDetails(List.of(), List.of());
         }
 
         synchronized TorrentStatus status() {

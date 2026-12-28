@@ -9,6 +9,9 @@ import com.vikasdubey.torrential.download.PeerExchange;
 import com.vikasdubey.torrential.peer.PeerConnection;
 import com.vikasdubey.torrential.peer.PeerId;
 import com.vikasdubey.torrential.peer.PeerMessage;
+import com.vikasdubey.torrential.peer.PeerInfo;
+import com.vikasdubey.torrential.peer.TransferMeter;
+import java.util.BitSet;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -44,6 +47,10 @@ final class UploadSession {
     private volatile int peerMetadataId;
     /** The ID the peer advertised for ut_pex, or 0 if it does not exchange peers. */
     private volatile int peerExchangeId;
+    private final TransferMeter sent = new TransferMeter();
+    /** The pieces the peer says it has. Touched only by the thread in {@link #run}. */
+    private final BitSet remotePieces = new BitSet();
+    private volatile int remotePieceCount;
 
     UploadSession(PeerConnection connection, TorrentSeeder seeder) {
         this.connection = connection;
@@ -63,6 +70,8 @@ final class UploadSession {
                 case PeerMessage.NotInterested n -> interested = false;
                 case PeerMessage.Request r -> serve(r);
                 case PeerMessage.Extended e -> handleExtension(e);
+                case PeerMessage.Bitfield b -> learnPieces(b.bits());
+                case PeerMessage.Have h -> learnPiece(h.pieceIndex());
                 default -> { }
             }
         }
@@ -121,6 +130,30 @@ final class UploadSession {
         seeder.throttleUpload(block.length);
         connection.send(new PeerMessage.Piece(request.pieceIndex(), request.begin(), block));
         seeder.recordSent(remotePeerId(), block.length);
+        sent.add(block.length);
+    }
+
+    /** A snapshot for display. Safe to call from any thread. */
+    PeerInfo info(int pieceTotal) {
+        InetSocketAddress address = connection.remoteSocketAddress();
+        return new PeerInfo(address.getHostString() + ":" + address.getPort(), PeerInfo.clientOf(remotePeerId()),
+                (double) remotePieceCount / pieceTotal, 0, sent.bytesPerSecond());
+    }
+
+    /** Indexes come from the peer, so ones outside the torrent are ignored. */
+    private void learnPiece(int index) {
+        if (index >= 0 && index < seeder.pieceTotal()) {
+            remotePieces.set(index);
+            remotePieceCount = remotePieces.cardinality();
+        }
+    }
+
+    private void learnPieces(byte[] bits) {
+        for (int i = 0; i < seeder.pieceTotal() && i / 8 < bits.length; i++) {
+            if ((bits[i / 8] & (0x80 >>> (i % 8))) != 0) {
+                learnPiece(i);
+            }
+        }
     }
 
     /** Our extended handshake: the ID we use for metadata, and how big the metadata is. */
