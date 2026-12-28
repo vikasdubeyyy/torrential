@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.Logger;
@@ -51,6 +52,15 @@ public final class TrackerUrls {
      * @throws IOException if no tracker answered, or the list is empty
      */
     public static AnnounceResponse announce(List<URI> trackers, AnnounceRequest request) throws IOException {
+        return announce(trackers, request, state -> { });
+    }
+
+    /**
+     * Like {@link #announce(List, AnnounceRequest)}, and tells {@code outcome} how each tracker that
+     * finished did. A request cancelled because another tracker answered first is not reported.
+     */
+    public static AnnounceResponse announce(List<URI> trackers, AnnounceRequest request,
+            Consumer<TrackerState> outcome) throws IOException {
         if (trackers.isEmpty()) {
             throw new IOException("no HTTP, HTTPS, or UDP tracker to announce to");
         }
@@ -60,8 +70,14 @@ public final class TrackerUrls {
             for (URI tracker : trackers) {
                 answers.submit(() -> {
                     try {
-                        return clientFor(tracker).announce(request);
+                        AnnounceResponse response = clientFor(tracker).announce(request);
+                        outcome.accept(new TrackerState(tracker.toString(), "Working",
+                                response.seeders(), response.leechers()));
+                        return response;
                     } catch (IOException e) {
+                        if (!Thread.currentThread().isInterrupted()) {
+                            outcome.accept(new TrackerState(tracker.toString(), "Failed: " + e.getMessage(), -1, -1));
+                        }
                         LOG.fine("tracker " + tracker + " failed: " + e.getMessage());
                         throw e;
                     }

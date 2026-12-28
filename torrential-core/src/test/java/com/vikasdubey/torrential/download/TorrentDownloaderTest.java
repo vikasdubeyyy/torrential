@@ -10,7 +10,11 @@ import com.vikasdubey.torrential.peer.PeerId;
 import com.vikasdubey.torrential.download.FakeSwarm.Behaviour;
 import com.vikasdubey.torrential.download.FakeSwarm.Peer;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,6 +128,58 @@ class TorrentDownloaderTest {
             IOException e = assertThrows(IOException.class,
                     () -> new TorrentDownloader(torrent, tmp, OUR_ID, DownloadListener.NONE).download(swarm.addresses(), 2));
             assertTrue(e.getMessage().contains("2 of 4"), e.getMessage());
+        }
+    }
+
+    /** A port that accepts connections and never says anything, so one worker stays busy for a while. */
+    private static ServerSocket silentPeer() throws IOException {
+        return new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+    }
+
+    private static InetSocketAddress addressOf(ServerSocket socket) {
+        return new InetSocketAddress(InetAddress.getLoopbackAddress(), socket.getLocalPort());
+    }
+
+    @Test
+    void asksForMorePeersWhenTheFirstOnesAreNoUse() throws Exception {
+        Torrent torrent = Torrents.load(Torrents.SINGLE);
+        byte[] payload = Torrents.singleFilePayload();
+
+        try (ServerSocket silent = silentPeer();
+                FakeSwarm swarm = new FakeSwarm(torrent, payload, List.of(
+                        Peer.all(Behaviour.HONEST, SINGLE_PIECES)))) {
+            List<InetSocketAddress> late = swarm.addresses();
+            TorrentDownloader downloader = new TorrentDownloader(torrent, tmp, OUR_ID, DownloadListener.NONE);
+            downloader.rediscoverPeers(() -> late, Duration.ofMillis(50));
+            downloader.download(List.of(addressOf(silent)), 2);
+        }
+
+        assertArrayEquals(payload, Files.readAllBytes(tmp.resolve(Torrents.singleFileName())));
+    }
+
+    @Test
+    void triesAPeerAgainWhenItIsOfferedAgainAndSurvivesAFailingSource() throws Exception {
+        Torrent torrent = Torrents.load(Torrents.SINGLE);
+        Events events = new Events();
+        AtomicInteger calls = new AtomicInteger();
+
+        try (ServerSocket silent = silentPeer()) {
+            InetSocketAddress refused;
+            try (ServerSocket closed = silentPeer()) {
+                refused = addressOf(closed);
+            }
+            TorrentDownloader downloader = new TorrentDownloader(torrent, tmp, OUR_ID, events);
+            downloader.rediscoverPeers(() -> {
+                if (calls.incrementAndGet() == 1) {
+                    throw new IllegalStateException("source broke");
+                }
+                return List.of(refused);
+            }, Duration.ofMillis(50));
+
+            assertThrows(IOException.class, () -> downloader.download(List.of(refused, addressOf(silent)), 2));
+
+            assertTrue(events.failedPeers.stream().filter(refused::equals).count() > 1,
+                    events.failedPeers.toString());
         }
     }
 

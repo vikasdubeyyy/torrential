@@ -92,7 +92,11 @@ public final class ManagerTorrentService implements TorrentService, AutoCloseabl
     public Optional<TorrentDetails> details(String id) {
         return manager.status(id).map(s -> new TorrentDetails(
                 s.files().stream().map(f -> new FileStatus(f.path(), f.length(), f.progress())).toList(),
-                List.of(), List.of(),
+                manager.details(id).stream().flatMap(d -> d.peers().stream())
+                        .map(p -> new PeerStatus(p.address(), p.client(), p.progress(), p.downloadRate(), p.uploadRate()))
+                        .toList(),
+                manager.details(id).stream().flatMap(d -> d.trackers().stream())
+                        .map(t -> new TrackerStatus(t.url(), t.status(), t.seeds(), t.peers())).toList(),
                 new GeneralInfo(s.id(), s.savePath().toString(), s.addedAt(), s.downloaded(), s.uploaded())));
     }
 
