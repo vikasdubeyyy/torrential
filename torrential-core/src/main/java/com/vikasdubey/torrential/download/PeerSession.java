@@ -35,6 +35,9 @@ final class PeerSession {
     private final TransferMeter received = new TransferMeter();
     /** How many pieces the peer has, published for other threads to read. */
     private volatile int pieceCount;
+    /** Our own pieces that the peer has been told about. */
+    private final BitSet told = new BitSet();
+    private boolean reported;
 
     /**
      * @param onPeers receives the addresses a peer shares through peer exchange. Callers decide
@@ -54,6 +57,31 @@ final class PeerSession {
     PeerInfo info(InetSocketAddress address, long uploadRate) {
         return new PeerInfo(address.getHostString() + ":" + address.getPort(), PeerInfo.clientOf(remotePeerId()),
                 (double) pieceCount / layout.pieceCount(), received.bytesPerSecond(), uploadRate);
+    }
+
+    /**
+     * Tells the peer which of our pieces it has not heard about yet. The first call sends a
+     * bitfield, so make it before {@link #start}: a bitfield is only valid as the first message.
+     * Later calls send one have message per new piece.
+     */
+    void report(BitSet have) throws IOException {
+        if (!reported) {
+            reported = true;
+            if (!have.isEmpty()) {
+                byte[] bits = new byte[(layout.pieceCount() + 7) / 8];
+                for (int i = have.nextSetBit(0); i >= 0; i = have.nextSetBit(i + 1)) {
+                    bits[i >> 3] |= (byte) (0x80 >>> (i & 7));
+                }
+                connection.send(new PeerMessage.Bitfield(bits));
+            }
+        } else {
+            BitSet news = (BitSet) have.clone();
+            news.andNot(told);
+            for (int i = news.nextSetBit(0); i >= 0; i = news.nextSetBit(i + 1)) {
+                connection.send(new PeerMessage.Have(i));
+            }
+        }
+        told.or(have);
     }
 
     /** Withdraws this peer's pieces from availability. Call once, when the session ends. */

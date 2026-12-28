@@ -184,6 +184,35 @@ class TorrentDownloaderTest {
     }
 
     @Test
+    void tellsThePeerWhichPiecesItHasAsTheyArrive() throws Exception {
+        Torrent torrent = Torrents.load(Torrents.SINGLE);
+        FakeSwarm swarm = new FakeSwarm(torrent, Torrents.singleFilePayload(), List.of(
+                Peer.all(Behaviour.HONEST, SINGLE_PIECES)));
+        try (swarm) {
+            new TorrentDownloader(torrent, tmp, OUR_ID, DownloadListener.NONE).download(swarm.addresses(), 1);
+        }
+
+        assertEquals(List.of("have 0", "have 1", "have 2", "have 3"),
+                swarm.reports().stream().sorted().toList());
+    }
+
+    @Test
+    void startsWithABitfieldOfThePiecesAlreadyOnDisk() throws Exception {
+        Torrent torrent = Torrents.load(Torrents.SINGLE);
+        FakeSwarm swarm = new FakeSwarm(torrent, Torrents.singleFilePayload(), List.of(
+                Peer.all(Behaviour.HONEST, SINGLE_PIECES)));
+        java.util.BitSet onDisk = new java.util.BitSet();
+        onDisk.set(0, 2);
+        try (swarm) {
+            new TorrentDownloader(torrent, tmp, OUR_ID, DownloadListener.NONE)
+                    .download(swarm.addresses(), 1, onDisk);
+        }
+
+        assertEquals("bitfield 0,1", swarm.reports().get(0));
+        assertEquals(List.of("have 2", "have 3"), swarm.reports().stream().skip(1).sorted().toList());
+    }
+
+    @Test
     void createsZeroLengthFilesOnceTheDownloadIsComplete() throws Exception {
         Torrent torrent = Torrents.load(Torrents.MULTI);
         byte[] payload = Torrents.multiFilePayload();

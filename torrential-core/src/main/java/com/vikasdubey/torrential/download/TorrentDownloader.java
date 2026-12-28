@@ -457,6 +457,7 @@ public final class TorrentDownloader {
                 PeerSession session = new PeerSession(connection, layout, picker, this::addPeers, downloadLimit);
                 try {
                     sessions.put(address, session);
+                    session.report(picker.done());
                     session.start();
                     serve(session, picker, address);
                 } finally {
@@ -481,6 +482,7 @@ public final class TorrentDownloader {
         long idleSince = System.nanoTime();
         long lastExchange = System.nanoTime() - PEX_INTERVAL.toNanos();
         while (!picker.allDone()) {
+            session.report(picker.done());
             if (session.hasEveryPiece()) {
                 completePeers.add(self);
             }
@@ -505,6 +507,12 @@ public final class TorrentDownloader {
             if (System.nanoTime() - idleSince > IDLE_LIMIT.toNanos()) {
                 throw new DownloadException("peer gave us nothing useful for " + IDLE_LIMIT.toMinutes() + " minutes");
             }
+        }
+        try {
+            session.report(picker.done());
+        } catch (IOException gone) {
+            // The download is finished, so a peer that has already hung up has not failed us.
+            LOG.fine("could not send the last pieces to " + self + ": " + gone.getMessage());
         }
     }
 
