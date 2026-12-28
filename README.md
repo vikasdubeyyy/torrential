@@ -5,6 +5,8 @@ The goal is to understand every layer of the protocol, so the engine is built
 from the specs and uses no third-party BitTorrent libraries. It has a
 command-line front end and a JavaFX desktop app.
 
+![Torrential's desktop app in demo mode: a list of torrents with their progress and speeds](docs/screenshot.png)
+
 ## What it does
 
 - Single-file and multi-file torrents, with parallel peers, rarest-first piece selection and resume.
