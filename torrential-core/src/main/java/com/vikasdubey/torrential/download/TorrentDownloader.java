@@ -28,8 +28,10 @@ import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -66,6 +68,13 @@ public final class TorrentDownloader {
     /** No wait after a web seed failure is longer than this. */
     static final Duration WEB_SEED_MAX_BACKOFF = Duration.ofSeconds(16);
 
+    /** The wait before the first time we ask for more peers. It doubles each time after that. */
+    public static final Duration FIRST_PEER_RETRY = Duration.ofSeconds(30);
+    /** We never wait longer than this between two requests for more peers. */
+    static final Duration MAX_PEER_RETRY = Duration.ofMinutes(5);
+    /** With at least this many peers connected, or every slot taken, we do not ask for more. */
+    static final int FEW_PEERS = 5;
+
     private final Torrent torrent;
     private final FileLayout layout;
     private final PieceStore writer;
@@ -80,6 +89,8 @@ public final class TorrentDownloader {
     private final RateLimiter downloadLimit;
     private volatile Duration webSeedBackoff = WEB_SEED_BACKOFF;
     private volatile Predicate<InetSocketAddress> excluded = address -> false;
+    private volatile Supplier<List<InetSocketAddress>> peerSource;
+    private volatile Duration peerRetry = FIRST_PEER_RETRY;
 
     /**
      * @param outputDirectory where the files are written. Files go in a subdirectory named after the torrent.
@@ -121,6 +132,19 @@ public final class TorrentDownloader {
     }
 
     /**
+     * While a download runs and few peers are connected, asks {@code source} for more. Peers that
+     * failed earlier are tried again if it offers them. This does not keep a download alive on its
+     * own: it still fails once every peer and web seed has given up. Call before {@link #download}.
+     *
+     * @param source may block, and is called from its own thread
+     * @param firstWait how long to wait before the first call
+     */
+    public void rediscoverPeers(Supplier<List<InetSocketAddress>> source, Duration firstWait) {
+        this.peerSource = source;
+        this.peerRetry = firstWait;
+    }
+
+    /**
      * Downloads the whole torrent, or finishes one that was partly downloaded before. Blocks
      * until the download finishes or every peer has failed. A complete download on disk needs no peers.
      *
@@ -156,18 +180,36 @@ public final class TorrentDownloader {
                 try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
                     List<WebSeed> seeds = webSeeds();
                     AtomicInteger active = new AtomicInteger(workers + seeds.size());
+                    AtomicInteger peerWorkers = new AtomicInteger(workers);
                     CompletionService<Void> completion = new ExecutorCompletionService<>(pool);
                     for (int i = 0; i < workers; i++) {
-                        completion.submit(counted(active, () -> work(queue, picker)), null);
+                        completion.submit(peerWorker(queue, picker, active, peerWorkers), null);
                     }
                     for (WebSeed seed : seeds) {
                         completion.submit(counted(active, () -> workWebSeed(seed, picker, active)), null);
                     }
+                    Supplier<List<InetSocketAddress>> source = peerSource;
+                    Future<?> retry = source == null ? null
+                            : pool.submit(() -> askForPeers(source, queue, picker, maxConnections));
                     try {
-                        awaitWorkers(completion, workers + seeds.size());
+                        int running = workers + seeds.size();
+                        while (running > 0) {
+                            running -= awaitWorker(completion);
+                            // Addresses that arrived after the workers ran out get new workers.
+                            while (!picker.allDone() && peerWorkers.get() < maxConnections && !queue.isEmpty()) {
+                                peerWorkers.incrementAndGet();
+                                active.incrementAndGet();
+                                completion.submit(peerWorker(queue, picker, active, peerWorkers), null);
+                                running++;
+                            }
+                        }
                     } catch (IOException | RuntimeException failed) {
                         pool.shutdownNow();
                         throw failed;
+                    } finally {
+                        if (retry != null) {
+                            retry.cancel(true);
+                        }
                     }
                 }
             }
@@ -276,16 +318,64 @@ public final class TorrentDownloader {
         };
     }
 
-    /** Waits for {@code count} workers, and fails as soon as any one of them fails, whatever its position. */
-    private static void awaitWorkers(CompletionService<Void> completion, int count) throws IOException {
-        for (int i = 0; i < count; i++) {
+    private Runnable peerWorker(Queue<InetSocketAddress> queue, PiecePicker picker, AtomicInteger active,
+            AtomicInteger peerWorkers) {
+        return counted(active, () -> {
             try {
-                awaitWorker(completion.take());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new InterruptedIOException("download interrupted");
+                work(queue, picker);
+            } finally {
+                peerWorkers.decrementAndGet();
             }
+        });
+    }
+
+    /** Queues peers from the source now and then, while the download is short of them. */
+    private void askForPeers(Supplier<List<InetSocketAddress>> source, Queue<InetSocketAddress> queue,
+            PiecePicker picker, int maxConnections) {
+        Duration wait = peerRetry;
+        while (!picker.allDone()) {
+            try {
+                Thread.sleep(wait.toMillis());
+            } catch (InterruptedException finished) {
+                return;
+            }
+            if (!queue.isEmpty() || connected.size() >= Math.min(FEW_PEERS, maxConnections)) {
+                continue;
+            }
+            try {
+                for (InetSocketAddress address : source.get()) {
+                    boolean room = known.size() < MAX_KNOWN_PEERS || known.contains(address);
+                    if (room && !excluded.test(address) && !connected.contains(address) && !queue.contains(address)) {
+                        known.add(address);
+                        queue.add(address);
+                    }
+                }
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "could not ask for more peers", e);
+            }
+            Duration doubled = wait.multipliedBy(2);
+            wait = doubled.compareTo(MAX_PEER_RETRY) > 0 ? MAX_PEER_RETRY : doubled;
         }
+    }
+
+    /**
+     * Waits briefly for a worker to end, and fails as soon as any one of them fails.
+     *
+     * @return how many workers ended: 0 or 1
+     */
+    private static int awaitWorker(CompletionService<Void> completion) throws IOException {
+        Future<Void> ended;
+        try {
+            ended = completion.poll(POLL.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("download interrupted");
+        }
+        if (ended == null) {
+            return 0;
+        }
+        awaitWorker(ended);
+        return 1;
     }
 
     /**

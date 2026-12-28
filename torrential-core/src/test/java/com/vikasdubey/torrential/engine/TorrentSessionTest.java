@@ -176,6 +176,62 @@ class TorrentSessionTest {
         }
     }
 
+    @Test
+    void aPeerTheTrackerOnlyListsLaterIsStillUsed() throws Exception {
+        Torrent torrent;
+        try (InputStream in = getClass().getResourceAsStream("/torrents/fixture-single.torrent")) {
+            torrent = TorrentParser.parse(in.readAllBytes());
+        }
+        byte[] payload = new byte[50000];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) ((i * 7 + 3) & 0xFF);
+        }
+        Path seedDir = Files.createDirectories(tmp.resolve("seed"));
+        Path downloadDir = tmp.resolve("download");
+        Files.write(seedDir.resolve(torrent.info().name()), payload);
+
+        int seedPort = freePort();
+        HttpServer web = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        try (FakeTracker tracker = new FakeTracker()) {
+            // The web seed never delivers. Once it is asked, the tracker starts listing the seeder.
+            web.createContext("/", exchange -> {
+                tracker.setPeers(List.of(new InetSocketAddress(InetAddress.getLoopbackAddress(), seedPort)));
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+            });
+            web.start();
+            Torrent announcing = withTracker(torrent, tracker.announceUrl());
+            TorrentSession seeder = new TorrentSession(announcing, seedDir, SEEDER_ID, seedPort, 1,
+                    DownloadListener.NONE);
+            ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
+            try {
+                Future<?> seeding = pool.submit(() -> {
+                    seeder.run(true);
+                    return null;
+                });
+                waitUntilListening(seedPort);
+                tracker.setPeers(List.of());
+
+                Torrent webSeeded = new Torrent(tracker.announceUrl(), List.of(), torrent.creationDate(),
+                        torrent.comment(), torrent.createdBy(), torrent.infoHash(), torrent.info(),
+                        torrent.infoDictionary(), List.of("http://127.0.0.1:" + web.getAddress().getPort() + "/file"));
+                TorrentSession downloader = new TorrentSession(webSeeded, downloadDir, DOWNLOADER_ID, 0, 4,
+                        DownloadListener.NONE);
+                downloader.peerRetry(Duration.ofMillis(100));
+                downloader.run(false);
+
+                assertArrayEquals(payload, Files.readAllBytes(downloadDir.resolve(torrent.info().name())));
+                seeder.close();
+                seeding.get(10, TimeUnit.SECONDS);
+            } finally {
+                seeder.close();
+                pool.close();
+            }
+        } finally {
+            web.stop(0);
+        }
+    }
+
     /** A copy of the torrent whose only tracker is the fake one. */
     private static Torrent withTracker(Torrent torrent, String announceUrl) {
         return new Torrent(announceUrl, List.of(), torrent.creationDate(), torrent.comment(),
