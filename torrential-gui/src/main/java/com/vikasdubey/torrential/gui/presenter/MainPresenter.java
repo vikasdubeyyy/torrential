@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -32,6 +33,8 @@ public final class MainPresenter implements AutoCloseable {
 
     private final TorrentService service;
     private final Consumer<String> errorSink;
+    /** Runs actions that can take a while, so they do not freeze the window. */
+    private final Executor background;
     private final Object lock = new Object();
 
     private Consumer<ViewState> listener = s -> { };
@@ -43,8 +46,14 @@ public final class MainPresenter implements AutoCloseable {
 
     /** @param errorSink receives a user-readable message whenever an action fails */
     public MainPresenter(TorrentService service, Consumer<String> errorSink) {
+        this(service, errorSink, Runnable::run);
+    }
+
+    /** @param background runs removals, which wait for a torrent to stop and may delete large files */
+    public MainPresenter(TorrentService service, Consumer<String> errorSink, Executor background) {
         this.service = service;
         this.errorSink = errorSink;
+        this.background = background;
     }
 
     /** Starts listening to the service; the listener gets the first state right away. */
@@ -117,7 +126,7 @@ public final class MainPresenter implements AutoCloseable {
     }
 
     public void removeSelected(boolean deleteFiles) {
-        forEachSelected(s -> true, id -> service.remove(id, deleteFiles));
+        forEachSelected(s -> true, id -> background.execute(() -> run(() -> service.remove(id, deleteFiles))));
     }
 
     /**

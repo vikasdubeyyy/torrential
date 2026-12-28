@@ -43,6 +43,9 @@ import java.util.logging.Logger;
  */
 public final class TorrentSession implements Closeable {
 
+    /** How long closing waits for the trackers to hear that we left. */
+    private static final Duration GOODBYE_WAIT = Duration.ofSeconds(1);
+
     /** The re-announce interval when a tracker does not give one. */
     static final Duration DEFAULT_ANNOUNCE_INTERVAL = Duration.ofMinutes(30);
     private static final int NUM_WANT = 50;
@@ -216,7 +219,13 @@ public final class TorrentSession implements Closeable {
             shared.unregister(torrent.infoHash(), seeder);
         }
         if (announcedStarted) {
-            tryAnnounce(AnnounceEvent.STOPPED, 0);
+            // A tracker that is slow or unreachable must not hold up closing, so the goodbye finishes on its own.
+            Thread goodbye = Thread.ofVirtual().start(() -> tryAnnounce(AnnounceEvent.STOPPED, 0));
+            try {
+                goodbye.join(GOODBYE_WAIT);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         TorrentSeeder current = seeder;
         if (current != null) {

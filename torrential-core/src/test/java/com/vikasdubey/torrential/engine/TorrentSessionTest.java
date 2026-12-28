@@ -176,6 +176,46 @@ class TorrentSessionTest {
         }
     }
 
+    @Test
+    void closingDoesNotWaitForASlowTrackerToAcceptTheGoodbye() throws Exception {
+        Torrent torrent;
+        try (InputStream in = getClass().getResourceAsStream("/torrents/fixture-single.torrent")) {
+            torrent = TorrentParser.parse(in.readAllBytes());
+        }
+        try (FakeTracker tracker = new FakeTracker()) {
+            tracker.delayStopped(8000);
+            // The whole file is already there, so the session seeds, and stays open until we close it.
+            byte[] payload = new byte[50000];
+            for (int i = 0; i < payload.length; i++) {
+                payload[i] = (byte) ((i * 7 + 3) & 0xFF);
+            }
+            Files.write(Files.createDirectories(tmp.resolve("download")).resolve(torrent.info().name()), payload);
+            TorrentSession session = new TorrentSession(withTracker(torrent, tracker.announceUrl()),
+                    tmp.resolve("download"), DOWNLOADER_ID, 0, 4, DownloadListener.NONE);
+            ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
+            Future<?> running = pool.submit(() -> {
+                session.run(true);
+                return null;
+            });
+            try {
+                long deadline = System.nanoTime() + 5_000_000_000L;
+                while (!tracker.events().contains("started") && System.nanoTime() < deadline) {
+                    Thread.sleep(20);
+                }
+                long before = System.nanoTime();
+                session.close();
+                long millis = (System.nanoTime() - before) / 1_000_000;
+
+                assertTrue(millis < 4000, "close took " + millis + " ms");
+                assertTrue(tracker.events().contains("stopped"), tracker.events().toString());
+            } finally {
+                session.close();
+                running.cancel(true);
+                pool.close();
+            }
+        }
+    }
+
     /** A copy of the torrent whose only tracker is the fake one. */
     private static Torrent withTracker(Torrent torrent, String announceUrl) {
         return new Torrent(announceUrl, List.of(), torrent.creationDate(), torrent.comment(),

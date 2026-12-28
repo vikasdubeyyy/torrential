@@ -96,7 +96,8 @@ public final class MainWindow {
         this.links = links;
         this.preferencesPresenter = new PreferencesPresenter(service, settings);
         this.settings = settings;
-        this.presenter = new MainPresenter(service, msg -> Platform.runLater(() -> showError(msg)));
+        this.presenter = new MainPresenter(service, msg -> Platform.runLater(() -> showError(msg)),
+                task -> Thread.ofVirtual().start(task));
         buildTable();
         root.setTop(buildToolbar());
         SplitPane split = new SplitPane(table, details.node());
