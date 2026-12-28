@@ -89,7 +89,8 @@ class TorrentManagerTest {
         assertTrue(seeding.error().isEmpty());
         assertTrue(seeding.eta().isEmpty());
         assertEquals(List.of(seeding), manager.list());
-        assertTrue(tracker.events().contains("started"));
+        awaitAnnounce("started");
+        assertTrue(tracker.events().contains("started"), tracker.events().toString());
     }
 
     @Test
@@ -152,6 +153,7 @@ class TorrentManagerTest {
         assertTrue(done.isComplete());
         assertEquals(50000, done.files().get(0).bytesDone());
         assertTrue(done.downloaded() >= 50000, "downloaded " + done.downloaded());
+        awaitAnnounce("completed");
         assertTrue(tracker.events().contains("completed"), tracker.events().toString());
         TorrentStatus uploading = await(seeder, singleId, s -> s.uploaded() >= 50000);
         assertEquals(TorrentState.SEEDING, uploading.state());

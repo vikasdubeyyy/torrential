@@ -130,7 +130,6 @@ A learning project, not a finished product.
 - The desktop app's Peers and Trackers tabs are empty: the engine does not report that data yet.
 - No file priorities, categories or choosing which files to download.
 - Downloading over real peers has not been checked from the desktop app.
-- One test, `TorrentManagerTest.aTorrentIsDownloadedFromAnotherManagerAndThenSeeds`, is flaky.
 
 Only download and share files you have the right to.
 
