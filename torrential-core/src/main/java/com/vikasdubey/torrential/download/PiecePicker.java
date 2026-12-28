@@ -93,6 +93,15 @@ final class PiecePicker {
         return false;
     }
 
+    /** The pieces that are verified and on disk: a copy. */
+    synchronized BitSet done() {
+        BitSet done = new BitSet(states.length);
+        for (int i = 0; i < states.length; i++) {
+            done.set(i, states[i] == State.DONE);
+        }
+        return done;
+    }
+
     synchronized boolean allDone() {
         return doneCount == states.length;
     }

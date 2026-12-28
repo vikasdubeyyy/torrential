@@ -82,6 +82,8 @@ final class FakeSwarm implements AutoCloseable {
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     private final ConcurrentLinkedQueue<Integer> requests = new ConcurrentLinkedQueue<>();
 
+    private final ConcurrentLinkedQueue<String> reports = new ConcurrentLinkedQueue<>();
+
     FakeSwarm(Torrent torrent, byte[] payload, List<Peer> peers) throws IOException {
         this.infoHash = torrent.infoHash();
         this.payload = payload;
@@ -103,6 +105,24 @@ final class FakeSwarm implements AutoCloseable {
     /** Every piece index any peer was asked for, in the order the requests arrived. */
     List<Integer> requestedPieces() {
         return new ArrayList<>(requests);
+    }
+
+    /**
+     * What the downloader said it has, in order: "bitfield 0,1" or "have 2". Complete once the
+     * swarm is closed.
+     */
+    List<String> reports() {
+        return new ArrayList<>(reports);
+    }
+
+    private void record(byte[] bits) {
+        List<String> set = new ArrayList<>();
+        for (int i = 0; i < pieceCount; i++) {
+            if ((bits[i >> 3] & (0x80 >>> (i & 7))) != 0) {
+                set.add(String.valueOf(i));
+            }
+        }
+        reports.add("bitfield " + String.join(",", set));
     }
 
     private void serveOne(ServerSocket server, Peer peer) {
@@ -136,6 +156,8 @@ final class FakeSwarm implements AutoCloseable {
                     sharePeers(out, peer);
                 }
                 case 6 -> answer(out, frame.payload(), peer.behaviour());
+                case 4 -> reports.add("have " + ByteBuffer.wrap(frame.payload()).getInt());
+                case 5 -> record(frame.payload());
                 default -> { }
             }
         }
