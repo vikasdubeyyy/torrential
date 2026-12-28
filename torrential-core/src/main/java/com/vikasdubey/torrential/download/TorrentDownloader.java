@@ -4,6 +4,7 @@ import com.vikasdubey.torrential.metainfo.FileLayout;
 import com.vikasdubey.torrential.metainfo.Torrent;
 import com.vikasdubey.torrential.peer.PeerConnection;
 import com.vikasdubey.torrential.peer.PeerId;
+import com.vikasdubey.torrential.peer.PeerInfo;
 import com.vikasdubey.torrential.peer.PeerLedger;
 import com.vikasdubey.torrential.peer.RateLimiter;
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.util.BitSet;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.Set;
@@ -85,6 +87,7 @@ public final class TorrentDownloader {
     private final Set<InetSocketAddress> known = ConcurrentHashMap.newKeySet();
     private final Set<InetSocketAddress> connected = ConcurrentHashMap.newKeySet();
     private final Set<InetSocketAddress> completePeers = ConcurrentHashMap.newKeySet();
+    private final Map<InetSocketAddress, PeerSession> sessions = new ConcurrentHashMap<>();
     private final PeerLedger ledger;
     private final RateLimiter downloadLimit;
     private volatile Duration webSeedBackoff = WEB_SEED_BACKOFF;
@@ -243,6 +246,11 @@ public final class TorrentDownloader {
     /** How many peers we are connected to right now. */
     public int connectedCount() {
         return connected.size();
+    }
+
+    /** The peers we are connected to and have completed a handshake with. */
+    public List<PeerInfo> peers() {
+        return sessions.entrySet().stream().map(e -> e.getValue().info(e.getKey(), 0)).toList();
     }
 
     /** How many of the peers we are connected to have every piece. */
@@ -448,9 +456,11 @@ public final class TorrentDownloader {
             try (PeerConnection connection = PeerConnection.open(address, torrent.infoHash(), ourId, CONNECT_TIMEOUT, true)) {
                 PeerSession session = new PeerSession(connection, layout, picker, this::addPeers, downloadLimit);
                 try {
+                    sessions.put(address, session);
                     session.start();
                     serve(session, picker, address);
                 } finally {
+                    sessions.remove(address);
                     session.close();
                 }
             } catch (IOException e) {

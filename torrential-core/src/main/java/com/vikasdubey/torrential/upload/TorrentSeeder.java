@@ -5,6 +5,7 @@ import com.vikasdubey.torrential.metainfo.FileLayout;
 import com.vikasdubey.torrential.metainfo.Torrent;
 import com.vikasdubey.torrential.peer.PeerConnection;
 import com.vikasdubey.torrential.peer.PeerId;
+import com.vikasdubey.torrential.peer.PeerInfo;
 import com.vikasdubey.torrential.peer.PeerLedger;
 import com.vikasdubey.torrential.peer.RateLimiter;
 import java.io.Closeable;
@@ -167,6 +168,15 @@ public final class TorrentSeeder implements Closeable {
                 dropQuietly(session);
             }
         }
+    }
+
+    /** The peers that connected to us. */
+    public List<PeerInfo> peers() {
+        return sessions.stream().map(session -> session.info(layout.pieceCount())).toList();
+    }
+
+    int pieceTotal() {
+        return layout.pieceCount();
     }
 
     /** The pieces we have and can serve: a copy. */

@@ -26,6 +26,22 @@ class MainPresenterTest {
         presenter.start(s -> state = s);
     }
 
+    @Test
+    void removingHandsTheSlowPartToTheBackgroundExecutor() {
+        List<Runnable> queued = new ArrayList<>();
+        MainPresenter later = new MainPresenter(service, errors::add, queued::add);
+        later.start(s -> state = s);
+        later.select(java.util.Set.of("demo-1"));
+
+        later.removeSelected(true);
+        assertEquals(4, state.rows().size(), "nothing is removed on the calling thread");
+
+        queued.forEach(Runnable::run);
+        assertEquals(3, state.rows().size());
+        assertTrue(errors.isEmpty(), errors.toString());
+        later.close();
+    }
+
     private TorrentRow row(String id) {
         return state.rows().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
     }

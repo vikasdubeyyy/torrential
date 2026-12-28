@@ -1,5 +1,9 @@
 package com.vikasdubey.torrential.engine;
 
+import com.vikasdubey.torrential.peer.PeerInfo;
+import com.vikasdubey.torrential.tracker.TrackerState;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import com.vikasdubey.torrential.dht.DhtNode;
 import com.vikasdubey.torrential.download.DownloadListener;
 import com.vikasdubey.torrential.download.PieceStore;
@@ -43,6 +47,9 @@ import java.util.logging.Logger;
  */
 public final class TorrentSession implements Closeable {
 
+    /** How long closing waits for the trackers to hear that we left. */
+    private static final Duration GOODBYE_WAIT = Duration.ofSeconds(1);
+
     /** The re-announce interval when a tracker does not give one. */
     static final Duration DEFAULT_ANNOUNCE_INTERVAL = Duration.ofMinutes(30);
     private static final int NUM_WANT = 50;
@@ -70,6 +77,7 @@ public final class TorrentSession implements Closeable {
     private volatile ScheduledExecutorService announcer;
     private volatile Duration announceInterval = DEFAULT_ANNOUNCE_INTERVAL;
     private volatile boolean announcedStarted;
+    private final Map<String, TrackerState> trackerStates = new ConcurrentHashMap<>();
     /** Whether any tracker has answered yet. Until one has, we are still announcing that we started. */
     private volatile boolean trackerAnswered;
     private volatile Duration peerRetry = TorrentDownloader.FIRST_PEER_RETRY;
@@ -153,6 +161,31 @@ public final class TorrentSession implements Closeable {
         return (d == null ? 0 : d.connectedCount()) + (s == null ? 0 : s.connectionCount());
     }
 
+    /** Every connected peer, dialled or incoming. */
+    List<PeerInfo> peers() {
+        TorrentDownloader d = downloader;
+        TorrentSeeder s = seeder;
+        List<PeerInfo> all = new ArrayList<>(d == null ? List.of() : d.peers());
+        if (s != null) {
+            all.addAll(s.peers());
+        }
+        return all;
+    }
+
+    /** The torrent's trackers, each with the outcome of its last announce. */
+    List<TrackerState> trackers() {
+        List<URI> urls;
+        try {
+            urls = trackerUrls();
+        } catch (IOException noTracker) {
+            return List.of();
+        }
+        return urls.stream()
+                .map(url -> trackerStates.getOrDefault(url.toString(),
+                        new TrackerState(url.toString(), "Not contacted yet", -1, -1)))
+                .toList();
+    }
+
     /** Peers we download from that have every piece. */
     int seedCount() {
         TorrentDownloader d = downloader;
@@ -225,7 +258,13 @@ public final class TorrentSession implements Closeable {
             shared.unregister(torrent.infoHash(), seeder);
         }
         if (announcedStarted) {
-            tryAnnounce(AnnounceEvent.STOPPED, 0);
+            // A tracker that is slow or unreachable must not hold up closing, so the goodbye finishes on its own.
+            Thread goodbye = Thread.ofVirtual().start(() -> tryAnnounce(AnnounceEvent.STOPPED, 0));
+            try {
+                goodbye.join(GOODBYE_WAIT);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         TorrentSeeder current = seeder;
         if (current != null) {
@@ -267,7 +306,8 @@ public final class TorrentSession implements Closeable {
         }
         AnnounceRequest request = new AnnounceRequest(torrent.infoHash(), ourId, announcePort,
                 0, 0, left, event, NUM_WANT);
-        AnnounceResponse response = TrackerUrls.announce(trackerUrls(), request);
+        AnnounceResponse response = TrackerUrls.announce(trackerUrls(), request,
+                state -> trackerStates.put(state.url(), state));
         trackerAnswered = true;
         if (response.intervalSeconds() > 0) {
             announceInterval = Duration.ofSeconds(response.intervalSeconds());
