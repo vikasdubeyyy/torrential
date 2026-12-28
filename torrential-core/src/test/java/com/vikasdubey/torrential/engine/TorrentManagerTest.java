@@ -13,7 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vikasdubey.torrential.metainfo.Torrent;
 import com.vikasdubey.torrential.peer.Handshake;
+import com.vikasdubey.torrential.peer.PeerConnection;
 import com.vikasdubey.torrential.peer.PeerId;
+import com.vikasdubey.torrential.peer.PeerInfo;
+import com.vikasdubey.torrential.peer.PeerMessage;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -157,6 +160,47 @@ class TorrentManagerTest {
         assertTrue(tracker.events().contains("completed"), tracker.events().toString());
         TorrentStatus uploading = await(seeder, singleId, s -> s.uploaded() >= 50000);
         assertEquals(TorrentState.SEEDING, uploading.state());
+    }
+
+    @Test
+    void aSeedingTorrentReportsItsTrackerAndTheDownloaderAsAPeer() throws Exception {
+        Path dir = tmp.resolve("complete");
+        ManagerFixtures.writeContent(single, dir);
+        manager.addTorrent(singleFile, dir);
+        awaitState(manager, singleId, TorrentState.SEEDING);
+        awaitAnnounce("started");
+
+        TorrentDetails details = awaitDetails(d -> d.trackers().stream().anyMatch(t -> t.status().equals("Working")));
+        assertEquals(tracker.announceUrl(), details.trackers().get(0).url());
+        assertTrue(details.peers().isEmpty());
+
+        try (PeerConnection peer = PeerConnection.open(
+                new InetSocketAddress(InetAddress.getLoopbackAddress(), manager.stats().listenPort()),
+                single.infoHash(), PeerId.generate(), java.time.Duration.ofSeconds(5))) {
+            peer.send(new PeerMessage.Bitfield(new byte[] {(byte) 0x80}));
+            PeerInfo seen = awaitDetails(d -> d.peers().size() == 1 && d.peers().get(0).progress() > 0)
+                    .peers().get(0);
+            assertEquals("TR 0001", seen.client());
+            assertTrue(seen.address().contains(":"), seen.address());
+        }
+
+        manager.pause(singleId);
+        TorrentDetails paused = manager.details(singleId).orElseThrow();
+        assertTrue(paused.peers().isEmpty());
+        assertTrue(paused.trackers().isEmpty());
+        assertTrue(manager.details("unknown").isEmpty());
+    }
+
+    private TorrentDetails awaitDetails(java.util.function.Predicate<TorrentDetails> condition)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        TorrentDetails last = manager.details(singleId).orElseThrow();
+        while (!condition.test(last) && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            last = manager.details(singleId).orElseThrow();
+        }
+        assertTrue(condition.test(last), last.toString());
+        return last;
     }
 
     @Test

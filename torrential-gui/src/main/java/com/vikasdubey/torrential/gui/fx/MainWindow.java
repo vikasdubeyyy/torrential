@@ -484,10 +484,8 @@ public final class MainWindow {
             trackers.getColumns().add(col("Seeds", 70, DetailsRows.TrackerRow::seeds));
             trackers.getColumns().add(col("Peers", 70, DetailsRows.TrackerRow::peers));
             files.setPlaceholder(new Label("Select a single torrent to see its files."));
-            for (TableView<?> t : java.util.List.of(peers, trackers)) {
-                t.setPlaceholder(new Label(
-                        "Nothing to show: select a single torrent. The engine does not report peers or trackers yet."));
-            }
+            peers.setPlaceholder(new Label("No peers connected. Select a single running torrent to see them."));
+            trackers.setPlaceholder(new Label("No trackers to show. Select a single running torrent."));
             general.setPadding(new Insets(14));
             javafx.scene.control.ScrollPane generalScroll = new javafx.scene.control.ScrollPane(general);
             generalScroll.setFitToWidth(true);
