@@ -119,6 +119,10 @@ public final class PeerConnection implements Closeable {
     }
 
     /** The address the peer connected from, or the address we connected to. */
+    public InetSocketAddress remoteSocketAddress() {
+        return (InetSocketAddress) socket.getRemoteSocketAddress();
+    }
+
     public InetAddress remoteAddress() {
         return remoteAddress;
     }

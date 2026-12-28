@@ -1,5 +1,9 @@
 package com.vikasdubey.torrential.engine;
 
+import com.vikasdubey.torrential.peer.PeerInfo;
+import com.vikasdubey.torrential.tracker.TrackerState;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import com.vikasdubey.torrential.dht.DhtNode;
 import com.vikasdubey.torrential.download.DownloadListener;
 import com.vikasdubey.torrential.download.PieceStore;
@@ -73,6 +77,7 @@ public final class TorrentSession implements Closeable {
     private volatile ScheduledExecutorService announcer;
     private volatile Duration announceInterval = DEFAULT_ANNOUNCE_INTERVAL;
     private volatile boolean announcedStarted;
+    private final Map<String, TrackerState> trackerStates = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile RateLimiter downloadLimit = new RateLimiter(0);
     private volatile RateLimiter uploadLimit = new RateLimiter(0);
@@ -146,6 +151,31 @@ public final class TorrentSession implements Closeable {
         TorrentDownloader d = downloader;
         TorrentSeeder s = seeder;
         return (d == null ? 0 : d.connectedCount()) + (s == null ? 0 : s.connectionCount());
+    }
+
+    /** Every connected peer, dialled or incoming. */
+    List<PeerInfo> peers() {
+        TorrentDownloader d = downloader;
+        TorrentSeeder s = seeder;
+        List<PeerInfo> all = new ArrayList<>(d == null ? List.of() : d.peers());
+        if (s != null) {
+            all.addAll(s.peers());
+        }
+        return all;
+    }
+
+    /** The torrent's trackers, each with the outcome of its last announce. */
+    List<TrackerState> trackers() {
+        List<URI> urls;
+        try {
+            urls = trackerUrls();
+        } catch (IOException noTracker) {
+            return List.of();
+        }
+        return urls.stream()
+                .map(url -> trackerStates.getOrDefault(url.toString(),
+                        new TrackerState(url.toString(), "Not contacted yet", -1, -1)))
+                .toList();
     }
 
     /** Peers we download from that have every piece. */
@@ -267,7 +297,8 @@ public final class TorrentSession implements Closeable {
         }
         AnnounceRequest request = new AnnounceRequest(torrent.infoHash(), ourId, announcePort,
                 0, 0, left, event, NUM_WANT);
-        AnnounceResponse response = TrackerUrls.announce(trackerUrls(), request);
+        AnnounceResponse response = TrackerUrls.announce(trackerUrls(), request,
+                state -> trackerStates.put(state.url(), state));
         if (response.intervalSeconds() > 0) {
             announceInterval = Duration.ofSeconds(response.intervalSeconds());
         }
