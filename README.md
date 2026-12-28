@@ -19,7 +19,7 @@ command-line front end and a JavaFX desktop app.
 - A desktop app with a download queue, per-torrent limits, filters, skins, and optional registration on
   Windows for magnet links and `.torrent` files.
 
-## Modules
+## How it fits together
 
 | Module            | Purpose                                                              |
 |-------------------|----------------------------------------------------------------------|
@@ -29,7 +29,7 @@ command-line front end and a JavaFX desktop app.
 
 The engine depends only on the standard library. The desktop app adds OpenJFX. Tests use JUnit 5.
 
-## Specs
+### Specs
 
 | BEP    | Subject                                   |
 |--------|-------------------------------------------|
@@ -42,7 +42,7 @@ The engine depends only on the standard library. The desktop app adds OpenJFX. T
 | 19     | Web seeds                                 |
 | 42     | DHT security extension                    |
 
-## Build and run
+## Run it
 
 You need JDK 25 or newer and Maven. The scripts are written for Windows PowerShell; on other systems,
 use the Maven commands (Windows is the only system this has been run on).
@@ -92,6 +92,25 @@ same command again resumes: pieces already on disk that match their hashes are n
 - `--no-dht`: do not join the DHT. By default the client joins it on the UDP port, which finds peers for torrents without a working tracker.
 - `--verbose`: log per-peer and per-attempt detail.
 
+## Tests
+
+```powershell
+mvn test
+```
+
+Tests run offline by default. The network tests are opt-in (`-Dtorrential.network=true`) and use only
+legal, well-seeded torrents such as the Debian ISOs.
+
+## Known gaps
+
+A learning project, not a finished product.
+
+- The desktop app's Peers and Trackers tabs are empty: the engine does not report that data yet.
+- No file priorities, categories or choosing which files to download.
+- Downloading over real peers has not been checked from the desktop app.
+
+Only download and share files you have the right to.
+
 ## Using the engine from another front end
 
 The front door is in the package `com.vikasdubey.torrential.engine`. The desktop app uses it; the command
@@ -114,25 +133,6 @@ manager.close();
 - States: `QUEUED`, `FETCHING_METADATA` (magnet), `CHECKING`, `DOWNLOADING`, `SEEDING`, `PAUSED`, `ERROR`.
 - Settings and the torrent list are saved as plain files in the data directory, so torrents resume after a restart.
 
-## Testing
-
-```powershell
-mvn test
-```
-
-Tests run offline by default. The network tests are opt-in (`-Dtorrential.network=true`) and use only
-legal, well-seeded torrents such as the Debian ISOs.
-
-## Status and known gaps
-
-A learning project, not a finished product.
-
-- The desktop app's Peers and Trackers tabs are empty: the engine does not report that data yet.
-- No file priorities, categories or choosing which files to download.
-- Downloading over real peers has not been checked from the desktop app.
-
-Only download and share files you have the right to.
-
-## Licence
+## License
 
 [MIT](LICENSE)
